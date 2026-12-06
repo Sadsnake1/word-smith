@@ -14,6 +14,10 @@ While the Export pane is open, every note and folder in Obsidian's explorer gets
 
 Several folders can be one book. Select Part One and Part Three, right-click, Export these, and they compile together in the order you picked them.
 
+To export only the note you are reading, open its **More options** menu (or right-click the note in Files) and choose **Export this**. This ticks that note for you instead of compiling every ticked note in the vault. **Tick all** and **None** change the whole selection, so check the count before exporting a mixed vault.
+
+Ticks and order used to be stored in `ws-export.md`; current versions keep them with the other manuscript state in `ws-structure.md`. An old `ws-export.md` is migrated rather than created again.
+
 ## The submission standard
 
 It opens on it. Title page, `Surname / Title / page` running header, each file on a new page, a `#` between scenes, 12pt serif, double spaced, indented paragraphs, no widows or orphans.
@@ -48,6 +52,8 @@ Word, web page, e-book and Markdown work on phones too. For a PDF on a phone, ex
 - **Web page** is the same document with its page rules built in. Print it from any browser and you get the PDF again.
 - **E-book** is an EPUB for any e-reader: the contents, the notes and the pictures inside, and a file a chapter when each file starts a new page. The reader sets the pages, the font and the line spacing, so paper, margins, the font and the spacing don't apply.
 - **Markdown** is the plain compile. Also the way to glue a few notes into one file. Your pictures stay where they are, and the Markdown links to each one there, so pandoc can find and size them.
+
+The **Into** field chooses the vault folder for the exported file; leave it empty for the vault root. If Obsidian does not show the new `.docx`, `.epub` or other exported file in Files, enable **Settings → Files and links → Show all file types**. The file is still written to the folder selected in **Into**.
 
 ## Citations
 
