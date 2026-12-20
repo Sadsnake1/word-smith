@@ -15962,26 +15962,47 @@ button.ws-about-coffee, button.ws-about-coffee:hover { background-color: #ffdd00
    (a currentColor set once on the content is that element's color,
    inherited as it: the syntax colors went grey).
    ========================================================================= */
-body.ws-paper { --ws-paper-img: var(--ws-paper-img-light, none); }
-body.theme-dark.ws-paper { --ws-paper-img: var(--ws-paper-img-dark, none); }
+body.ws-paper { --ws-paper-img: var(--ws-paper-img-light, none); --ws-paper-view: var(--ws-paper-view-light, none); }
+body.theme-dark.ws-paper { --ws-paper-img: var(--ws-paper-img-dark, none); --ws-paper-view: var(--ws-paper-view-dark, none); }
 body.ws-ink { --ws-ink-shadow: var(--ws-ink-shadow-light, none); --ws-ink-stroke: var(--ws-ink-stroke-light, 0px transparent); }
 body.theme-dark.ws-ink { --ws-ink-shadow: var(--ws-ink-shadow-dark, none); --ws-ink-stroke: var(--ws-ink-stroke-dark, 0px transparent); }
+/* THE LAYERS THAT MOVE WITH THE TEXT on the scroller, every one `local`, and THE VIEW'S (a cast, an aged edge) one box out,
+   on the editor and the reading view, which do not scroll (#161, a Pixel 9a: "lag when scrolling, particularly bad for the
+   Parchment"). One background holding both kinds cannot be scrolled by the compositor: the scroller was painted whole on
+   every frame. Read mode paints its scroller in the page's color, which goes out with the view's layers. */
 body.ws-paper:not(.ws-page) .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller,
-body.ws-paper:not(.ws-page) .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-reading-view > .markdown-preview-view,
-body.ws-paper.ws-page .mod-root .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-source-view.mod-cm6 .cm-scroller > .cm-sizer,
-body.ws-paper.ws-page .mod-root .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer {
+body.ws-paper:not(.ws-page) .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-reading-view > .markdown-preview-view {
 	background-image: var(--ws-paper-img);
 	background-size: var(--ws-paper-size);
-	background-attachment: var(--ws-paper-attach);
+	background-attachment: local;
 	background-repeat: repeat;
 }
-/* the mask on the editor's content, and in reading view on each block (the sizer may be the sheet, which a mask would hole) */
+body.ws-paper:not(.ws-page) .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-source-view.mod-cm6 > .cm-editor,
+body.ws-paper:not(.ws-page) .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-reading-view {
+	background-image: var(--ws-paper-view);
+	background-size: var(--ws-paper-view-size, auto);
+	background-repeat: repeat;
+}
+body.ws-paper:not(.ws-page) .workspace-leaf-content[data-type="markdown"].ws-scoped.is-read-mode .markdown-reading-view { background-color: var(--background-primary); }
+body.ws-paper:not(.ws-page) .workspace-leaf-content[data-type="markdown"].ws-scoped.is-read-mode .markdown-reading-view > .markdown-preview-view { background-color: transparent; }
+/* …and under page mode, both on the sheet, the view's on top, as one paper is drawn */
+body.ws-paper.ws-page .mod-root .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-source-view.mod-cm6 .cm-scroller > .cm-sizer,
+body.ws-paper.ws-page .mod-root .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-reading-view > .markdown-preview-view > .markdown-preview-sizer {
+	background-image: var(--ws-paper-view), var(--ws-paper-img);
+	background-size: var(--ws-paper-view-size, auto), var(--ws-paper-size);
+	background-repeat: repeat;
+}
+/* the mask on the editor's content, and in reading view on each block (the sizer may be the sheet, which a mask would hole).
+   NOT CLIPPED TO THEIR BOX (#164, rdmiller508: "make Obsidian's native heading-fold arrows invisible"): Obsidian draws a
+   heading's fold arrow just left of the text, outside the content's box, where a clipped mask hides everything */
 body.ws-ink .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-source-view.mod-cm6 .cm-content,
 body.ws-ink .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-reading-view .markdown-preview-sizer > div {
 	-webkit-mask-image: var(--ws-ink-mask, none);
 	mask-image: var(--ws-ink-mask, none);
 	-webkit-mask-size: var(--ws-ink-mask-size, auto);
 	mask-size: var(--ws-ink-mask-size, auto);
+	-webkit-mask-clip: no-clip;
+	mask-clip: no-clip;
 	filter: var(--ws-ink-filter, none);
 	opacity: var(--ws-ink-opacity, 1);
 }
@@ -15992,6 +16013,7 @@ body.ws-ink .workspace-leaf-content[data-type="markdown"].ws-scoped .markdown-re
 	text-shadow: var(--ws-ink-shadow);
 	-webkit-text-stroke: var(--ws-ink-stroke);
 }
+/* (the end of PAPER AND INK: ws-dev/paper-ink-css.js writes from its banner to this line) */
 
 /* A FAINT WASH OF EACH NOTE'S FLAG COLOR ACROSS ITS ROW (#136, JavaGT: the row carries data-flag, the id the file tree
    wears; the writer: "subtle coloring, toggle off by default"): Settings › Manuscript › Organizer › Color rows by flag. A

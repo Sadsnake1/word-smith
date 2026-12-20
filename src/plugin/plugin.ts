@@ -9,6 +9,7 @@ import type { Command, Events, WorkspaceSidedock, WorkspaceMobileDrawer, Workspa
 import type { EditorView } from '@codemirror/view';
 import type { Text as CmText } from '@codemirror/state';
 import type { WordSmithSettings, WsTextStats, WsBoolKey, WsNumberKey, WsStructRow, WsOrgDoor, WsOrgMenuCtx, WsRawSettings } from '../core/settings';
+import type { WsPaperTiles } from '../core/paper-ink';
 import { wsCompat } from '../core/obsidian-internals';
 import {
 	type WsOrgIndexMap,
@@ -32,6 +33,8 @@ import {
 	barCloneValue,
 	wsCatch,
 	wsForDisk,
+	wsForDiskCopy,
+	wsKeepExportOpts,
 	wsGuard,
 	wsGuardTell,
 	wsRepairSettings,
@@ -169,6 +172,7 @@ function wsFieldsReset(plugin: WordSmith) {
 	plugin._backupLast = null; plugin._backupTried = null; plugin._ownFolders = null; plugin._ownMarked = null; plugin._ownExcludeTimer = null;
 	plugin._revMeta = null; plugin._revDirty = null; plugin._revRecovery = null;
 	plugin._goalNowState = null;
+	plugin._paperTiles = null; plugin._paperDprWatch = null;   // a paper's tiles as bitmaps, and the density they were drawn at (#161)
 	plugin._goalFolderCounts = null; plugin._goalFolderBusy = false;
 	plugin._goalPanel = null; plugin._goalPanelOff = null;
 	plugin._dailyPanel = null; plugin._dailyPanelOff = null; plugin._dailyLive = null; plugin._twPressed = false;
@@ -1307,6 +1311,8 @@ export default class WordSmith extends WsPluginWithAreas {
 	_peekZoneTop: number;
 	_quickCycleHere: WorkspaceLeaf | null;
 	_quickCycleLast: Map<WorkspaceSidedock | WorkspaceMobileDrawer, WorkspaceLeaf>;
+	_paperTiles: Map<string, WsPaperTiles> | null;
+	_paperDprWatch: { dpr: number; mq: MediaQueryList; fn: () => void } | null;
 	_peek: { side: string; split: WorkspaceSidedock; open: boolean; arm: number | null; leave: number | null } | null;
 	_rawData: Record<string, unknown> | null;
 	_readerBeside: WorkspaceLeaf | null;
@@ -1993,6 +1999,8 @@ export default class WordSmith extends WsPluginWithAreas {
 		const merged = Object.assign({}, DEFAULT_SETTINGS, raw);
 		const repaired = wsRepairSettings(merged, DEFAULT_SETTINGS);
 		for (const k of WS_SESSION_KEYS) delete merged[k];
+		// (the export's options into the object an open Export pane holds: #168)
+		wsKeepExportOpts(this.settings, merged);
 		this.settings = merged;
 		await this.saveSettings(true);
 		return repaired;
@@ -2004,7 +2012,7 @@ export default class WordSmith extends WsPluginWithAreas {
 		if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
 			return { error: 'the clipboard does not hold a settings object \u2014 copy one from this tab first.' };
 		}
-		this._settingsUndo = wsForDisk(this.settings);
+		this._settingsUndo = wsForDiskCopy(this.settings);
 		const bag = raw as Record<string, unknown>;
 		const repaired = await this.settingsApplyRaw(bag);
 		return { applied: Object.keys(bag).length, repaired };
@@ -2027,7 +2035,7 @@ export default class WordSmith extends WsPluginWithAreas {
 	// picker's — is never in a list, so never touched.
 	async settingsResetKeys(keys: string[]) {
 		if (!Array.isArray(keys) || !keys.length) return { error: 'nothing to reset.' };
-		this._settingsUndo = wsForDisk(this.settings);
+		this._settingsUndo = wsForDiskCopy(this.settings);
 		const raw = wsForDisk(this.settings);
 		let changed = 0;
 		const base = wsBag(DEFAULT_SETTINGS);
@@ -2089,6 +2097,8 @@ export default class WordSmith extends WsPluginWithAreas {
 		for (const k of WS_SESSION_KEYS) if (Object.prototype.hasOwnProperty.call(bag, k)) session[k] = bag[k];
 		try { await this.loadSettings(); }
 		catch (e) { this.settings = live; wsCatch('onExternalSettingsChange: loadSettings', e); return; }
+		// (…and its export options into the object an open Export pane holds: #168)
+		wsKeepExportOpts(live, this.settings);
 		const fresh = wsBag(this.settings);
 		for (const k of Object.keys(bag)) if (!(k in fresh)) delete bag[k];
 		Object.assign(bag, fresh, session);

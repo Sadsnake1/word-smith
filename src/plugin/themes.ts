@@ -10,7 +10,8 @@ import { BAR_THEMES, colorToHsl, hslToHex, mixColors, parseColorRGB, wsCatch } f
 import type { WsBarTheme, WsThemeHalf } from '../core/preamble';
 import { wsT } from '../core/ui-text';
 import type WordSmith from './plugin';
-import { WS_PAPER_TEXTURES, WS_INK_EFFECTS, WS_PAPER_INK_VARS, wsPaperCss, wsInkCss } from '../core/paper-ink';
+import { WS_PAPER_TEXTURES, WS_INK_EFFECTS, WS_PAPER_INK_VARS, wsPaperCss, wsInkCss, wsPaperBitmaps } from '../core/paper-ink';
+import type { WsPaperCss, WsPaperTiles } from '../core/paper-ink';
 
 // Obsidian's three modes by its own names: light, dark, and following the OS (#117)
 export type WsColorMode = 'moonstone' | 'obsidian' | 'system';
@@ -291,9 +292,14 @@ export const themesMethods = {
 		const ps = pct(this.settings.barThemePaperStrength), is = pct(this.settings.barThemeInkStrength);
 		const p = paper ? wsPaperCss(paper, ps, false) : null, pd = paper ? wsPaperCss(paper, ps, true) : null;
 		const k = ink ? wsInkCss(ink, is, false) : null, kd = ink ? wsInkCss(ink, is, true) : null;
+		// THE TILES AS BITMAPS once drawn (#161, paperTilesFor), the SVG until then; only the mode on screen is drawn
+		const dark = document.body.classList.contains('theme-dark');
+		const dpr = this.paperDpr();
+		this.paperTilesKeep([p, pd].filter((c): c is WsPaperCss => !!c).map((c) => this.paperTilesKey(c, dpr)));
 		const want: Record<string, string> = {
-			'--ws-paper-img-light': p ? p.img : '', '--ws-paper-img-dark': pd ? pd.img : '',
-			'--ws-paper-size': p ? p.size : '', '--ws-paper-attach': p ? p.attach : '',
+			'--ws-paper-img-light': p ? this.paperTilesFor(p, dpr, !dark) : '', '--ws-paper-img-dark': pd ? this.paperTilesFor(pd, dpr, dark) : '',
+			'--ws-paper-size': p ? p.size : '',
+			'--ws-paper-view-light': p ? p.view : '', '--ws-paper-view-dark': pd ? pd.view : '', '--ws-paper-view-size': p ? p.viewSize : '',
 			'--ws-ink-mask': k ? k.mask : '', '--ws-ink-mask-size': k ? k.maskSize : '',
 			'--ws-ink-shadow-light': k ? k.shadow : '', '--ws-ink-shadow-dark': kd ? kd.shadow : '',
 			'--ws-ink-stroke-light': k ? k.stroke : '', '--ws-ink-stroke-dark': kd ? kd.stroke : '',
@@ -305,6 +311,65 @@ export const themesMethods = {
 			if (v) st.setProperty(name, v);
 			else st.removeProperty(name);
 		}
+	},
+
+	// THE SCREEN'S DENSITY a paper's tiles are drawn at, read each time (paperDprWatch draws them again when it changes)
+	paperDpr(this: WordSmith): number {
+		const d = Number(window.devicePixelRatio);
+		return d > 0 ? d : 1;
+	},
+	paperTilesKey(this: WordSmith, c: WsPaperCss, dpr: number): string { return dpr + '|' + c.size + '|' + c.img; },
+
+	// A PAPER'S TILES AS BITMAPS ONCE DRAWN (#161, core/paper-ink.ts wsPaperBitmaps): the PNGs where they are drawn, the
+	// SVG until then, and for good where this browser cannot draw them. `draw`: the mode on screen; the other is drawn
+	// when it is. A drawing that lands writes itself through applyThemeClass, the one door; one that lands after its
+	// paper went (another paper, the master switch, the unload) gives its bitmaps back.
+	paperTilesFor(this: WordSmith, c: WsPaperCss, dpr: number, draw: boolean): string {
+		const tiles = this._paperTiles || (this._paperTiles = new Map<string, WsPaperTiles>());
+		const key = this.paperTilesKey(c, dpr);
+		const had = tiles.get(key);
+		if (had) return had.img || c.img;
+		if (!draw || !c.img) return c.img;
+		const entry: WsPaperTiles = { img: null, urls: [] };
+		tiles.set(key, entry);
+		this.paperDprWatch(dpr);
+		void wsPaperBitmaps(c.img, c.size, Math.min(4, dpr)).then((r) => {
+			if (this._unloaded || !this._paperTiles || this._paperTiles.get(key) !== entry) {
+				if (r) for (const u of r.urls) URL.revokeObjectURL(u);
+				return;
+			}
+			if (!r) return;
+			entry.img = r.img;
+			entry.urls = r.urls;
+			try { this.applyThemeClass(); } catch (_) { wsCatch('paperTilesFor: applyThemeClass', _); }
+		});
+		return c.img;
+	},
+	// …only the tiles still wanted are kept, the others' bitmaps given back (with none, the density's listener goes too)
+	paperTilesKeep(this: WordSmith, keys: string[]): void {
+		const tiles = this._paperTiles;
+		if (tiles) {
+			const keep = new Set(keys);
+			for (const [key, e] of Array.from(tiles)) {
+				if (keep.has(key)) continue;
+				for (const u of e.urls) URL.revokeObjectURL(u);
+				tiles.delete(key);
+			}
+		}
+		if (!tiles || !tiles.size) this.paperDprWatch(0);
+	},
+	// …and drawn again at a new density (the window on another screen, a zoom): one listener, for the density they have
+	paperDprWatch(this: WordSmith, dpr: number): void {
+		const w = this._paperDprWatch;
+		if (w && w.dpr === dpr) return;
+		if (w) { w.mq.removeEventListener('change', w.fn); this._paperDprWatch = null; }
+		if (!(dpr > 0) || typeof window.matchMedia !== 'function') return;
+		const mq = window.matchMedia('(resolution: ' + dpr + 'dppx)');
+		const fn = () => {
+			if (!this._unloaded) { try { this.applyThemeClass(); } catch (_) { wsCatch('paperDprWatch: applyThemeClass', _); } }
+		};
+		mq.addEventListener('change', fn);
+		this._paperDprWatch = { dpr, mq, fn };
 	},
 
 	// WCAG contrast between two colours parseColorRGB can read.
@@ -785,6 +850,8 @@ export const themesMethods = {
 			}
 			document.body.classList.remove('ws-paper', 'ws-ink', ...WS_PAPER_TEXTURES.map((p) => 'ws-paper-' + p), ...WS_INK_EFFECTS.map((k) => 'ws-ink-' + k));
 			for (const k of WS_PAPER_INK_VARS) body.removeProperty(k);
+			// (and the paper's bitmaps given back, #161)
+			this.paperTilesKeep([]);
 		} catch (_) { wsCatch('barThemeUndress: const body = document.body.style;', _); }
 		// And the caret, which lives in another plugin and would otherwise
 		// keep our colours after ours is gone.

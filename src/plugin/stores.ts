@@ -9,7 +9,7 @@ import { Notice, getLanguage } from 'obsidian';
 import { wsT, wsUiPickForApp, wsUiSet } from '../core/ui-text';
 import type { TAbstractFile } from 'obsidian';
 import type { WsUserCol, WsStructRow } from '../core/settings';
-import { EXPORT_MARK_END, EXPORT_MARK_START, GOALS_MARK_END, GOALS_MARK_START, SETTINGS_MARK_END, SETTINGS_MARK_START, STRUCT_BASENAME, STRUCT_MARK_END, STRUCT_MARK_START, WS_WRITE, wsCatch, wsDayOf, WS_TARGET_MAX, wsPathNorm, wsStatusLabel, wsTextSameEol, wsBag, wsStatOf, wsStr, wsIsFile, wsErrMsg, DEFAULT_SETTINGS, wsForDisk, wsRepairSettings, WS_MIRROR_DAY_KEYS, wsPathListRename, wsPathListForget } from '../core/preamble';
+import { EXPORT_MARK_END, EXPORT_MARK_START, GOALS_MARK_END, GOALS_MARK_START, SETTINGS_MARK_END, SETTINGS_MARK_START, STRUCT_BASENAME, STRUCT_MARK_END, STRUCT_MARK_START, WS_WRITE, wsCatch, wsDayOf, WS_TARGET_MAX, wsPathNorm, wsStatusLabel, wsTextSameEol, wsBag, wsStatOf, wsStr, wsIsFile, wsErrMsg, DEFAULT_SETTINGS, wsForDisk, wsKeepExportOpts, wsRepairSettings, WS_MIRROR_DAY_KEYS, wsPathListRename, wsPathListForget } from '../core/preamble';
 // THE STORES THAT ARE A LIST OF VAULT PATHS, carried by a rename and forgotten with a delete (`renameGoalPaths`,
 // `forgetGoalPaths`): the rows clicked unnumbered and the Organizer's open folders (#148)
 const WS_PATH_LISTS = ['numberExclude', 'organizerOpen'] as const;
@@ -835,6 +835,7 @@ export const storesMethods = {
 				await this.loadSettings();
 				const fresh = this.settings;
 				for (const k of Object.keys(live)) if (!Object.prototype.hasOwnProperty.call(fresh, k)) delete wsBag(live)[k];
+				wsKeepExportOpts(live, fresh);
 				Object.assign(live, fresh);
 			} catch (_) {
 				// the load could not run (data.json would not take them): the keys go in as they are, repaired,

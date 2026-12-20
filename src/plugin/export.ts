@@ -19,6 +19,9 @@ import type WordSmith from './plugin';
 
 // ── DRAWING A PICTURE (A568), with the engine Obsidian runs ─────────────
 //
+// A TICK ALL THAT ASKS FIRST (#169): past this many notes, Tick all says the count and asks (the writer: "More than 10
+// notes for the tick all")
+export const WS_TICK_ALL_ASK = 10;
 // THE LONGEST SIDE A PICTURE TRAVELS AT: 3,000 pixels is past 300 dpi across
 // any page this exports (a Letter column is 6.5 inches), and the bound on
 // what a phone holds while a book of photographs is assembled. Longer is
@@ -2036,6 +2039,19 @@ export const exportMethods = {
 	// leaves a note out of the counts unticked, so both figures count counted notes only.
 	exportCountedOf(this: WordSmith, files: { path: string }[]) {
 		return files.filter((f) => !this.isPathUncounted(f.path)).length;
+	},
+	// …AND THE QUESTION A BIG ONE ASKS (#169): the count, Tick all or Cancel; `yes` ticks them
+	exportTickAllAsk(this: WordSmith, n: number, yes: () => void) {
+		// (through the one door that makes a window, so an unload closes it)
+		const m = this.wsModal();
+		if (!m) { yes(); return null; }
+		m.setTitle(wsT('Tick every note?'));
+		m.contentEl.createDiv({ cls: 'ws-tickall-ask', text: this.exportFiguresText(n) });
+		const row = m.contentEl.createDiv({ cls: 'modal-button-container' });
+		row.createEl('button', { cls: 'mod-cta', text: wsT('Tick all'), attr: { type: 'button' } }).addEventListener('click', () => { m.close(); yes(); });
+		row.createEl('button', { text: wsT('Cancel'), attr: { type: 'button' } }).addEventListener('click', () => { m.close(); });
+		m.open();
+		return m;
 	},
 	exportTickAllSay(this: WordSmith, row: HTMLElement | null, picked: number, total: number) {
 		const b = row && row.querySelector('.ws-export-tickall');
@@ -4067,7 +4083,13 @@ export const exportMethods = {
 		const tickAll = fmt.createEl('button', { cls: 'ws-export-tickall ws-export-mini', text: wsT('Tick all') });
 		tickAll.addEventListener('click', () => {
 			if (!ctx.tickAll) return;
-			ctx.tickAll(tickAll.dataset.all !== '1');
+			const on = tickAll.dataset.all !== '1';
+			// A BIG TICK ALL ASKS FIRST (#169, PatB-66: in a 4,000-note vault "Tick all selected the whole vault", one book
+			// of everything; the writer's pick "Ask before a big Tick all"): past WS_TICK_ALL_ASK notes, the count and a
+			// question; a book that size or smaller is ticked at once, as before, and Untick all never asks
+			const n = typeof ctx.total === 'function' ? ctx.total() : 0;
+			if (on && n > WS_TICK_ALL_ASK) { this.exportTickAllAsk(n, () => { if (ctx.tickAll) ctx.tickAll(true); }); return; }
+			ctx.tickAll(on);
 		});
 		this.exportTickAllSay(into,
 			this.exportCountedOf(ctx.compileList ? ctx.compileList() : []),

@@ -2871,6 +2871,26 @@ export function wsForDisk(settings: WordSmithSettings) {
 	for (const k of WS_SESSION_KEYS) delete out[k];
 	return out;
 }
+// …AND A COPY TO KEEP, deep: wsForDisk's is shallow, so a nested store (the export's options) was the live one and an
+// Undo kept whatever happened to it after (A927)
+export function wsForDiskCopy(settings: WordSmithSettings): Record<string, unknown> {
+	return wsBag(JSON.parse(JSON.stringify(wsForDisk(settings))) as object);
+}
+
+// THE EXPORT'S OPTIONS KEEP THEIR OBJECT (#168, pdworkman: "When I change the export settings, they do not take effect
+// until I exit and restart Obsidian", "Does not remember the export path from one session to the next"). An open
+// Export pane holds `settings.exportOpts` (export.ts), and a load that brought a new one in (another device's file or
+// a file the disk stamped after Obsidian's own save, a paste, an Undo, the mirror's restore) left the pane exporting,
+// and saving its folder into, one nothing read: Settings › Export wrote the new one. So the new values go INTO the one
+// held, and `fresh` is handed it.
+export function wsKeepExportOpts(live: WordSmithSettings, fresh: WordSmithSettings) {
+	const held = live && live.exportOpts, came = fresh && fresh.exportOpts;
+	if (!held || !came || held === came || typeof held !== 'object' || typeof came !== 'object') return;
+	const bag = wsBag(held);
+	for (const k of Object.keys(bag)) if (!Object.prototype.hasOwnProperty.call(came, k)) delete bag[k];
+	Object.assign(held, came);
+	fresh.exportOpts = held;
+}
 
 // The reader's frame is born from this (`srcdoc`), so its document is in
 // standards mode before the first page lands: a root swapped into an
@@ -3618,7 +3638,7 @@ export const WS_WRITE = Object.freeze({
 // new, the styles are new, and the version the writer READS — in
 // Community Plugins, in a bug report — is months old. A mismatch here
 // is a plugin lying about which one it is.
-export const WS_PLUGIN_VERSION = '1.9.5';
+export const WS_PLUGIN_VERSION = '1.9.6';
 
 // ── Writing history ─────────────────────────────────────────────────────────
 // One measurement per typing pause, not one per autosave.

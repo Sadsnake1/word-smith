@@ -19,11 +19,16 @@
 export const WS_PAPER_TEXTURES = ['grain', 'laid', 'cotton', 'linen', 'parchment', 'newsprint', 'watercolor'];
 export const WS_INK_EFFECTS = ['grain', 'inkwell', 'bleed', 'typewriter', 'letterpress', 'worn', 'faded'];
 // the custom properties they are written into, on body; the stylesheet reads them (styles.css, PAPER AND INK)
-export const WS_PAPER_INK_VARS = ['--ws-paper-img-light', '--ws-paper-img-dark', '--ws-paper-size', '--ws-paper-attach',
+export const WS_PAPER_INK_VARS = ['--ws-paper-img-light', '--ws-paper-img-dark', '--ws-paper-size',
+	'--ws-paper-view-light', '--ws-paper-view-dark', '--ws-paper-view-size',
 	'--ws-ink-mask', '--ws-ink-mask-size', '--ws-ink-shadow-light', '--ws-ink-shadow-dark', '--ws-ink-stroke-light', '--ws-ink-stroke-dark',
 	'--ws-ink-filter', '--ws-ink-opacity'];
 
-export interface WsPaperCss { img: string; size: string; attach: string }
+// a paper's layers that move with the text (`img`, `size`) and the view's own, a cast or an aged edge (`view`, `viewSize`,
+// empty when it has none): two boxes, so the scroller's background moves with its text alone (#161)
+export interface WsPaperCss { img: string; size: string; view: string; viewSize: string }
+// a paper's tiles as the plugin keeps them: the PNG layers once drawn (null until then) and the addresses to give back
+export interface WsPaperTiles { img: string | null; urls: string[] }
 export interface WsInkCss { mask: string; maskSize: string; shadow: string; stroke: string; filter: string; opacity: string }
 
 const wsN = (n: number) => String(+n.toFixed(3));
@@ -115,7 +120,68 @@ export function wsPaperCss(kind: string, s: number, dark: boolean): WsPaperCss |
 		L.push([wsRelief(0.04, 4, 23, 300, 3.6, 0.55 * s, dark, 45), '300px', 'local']);
 		L.push([wsMottle(0.01, 3, 25, 400, 0.12 * s, dark), '400px', 'local']);
 	}
-	return { img: L.map((l) => l[0]).join(', '), size: L.map((l) => l[1]).join(', '), attach: L.map((l) => l[2]).join(', ') };
+	const moves = L.filter((l) => l[2] === 'local'), stays = L.filter((l) => l[2] !== 'local');
+	return { img: moves.map((l) => l[0]).join(', '), size: moves.map((l) => l[1]).join(', '),
+		view: stays.map((l) => l[0]).join(', '), viewSize: stays.map((l) => l[1]).join(', ') };
+}
+
+// a list of background layers, split at its own commas (a gradient's are inside its parentheses; a tile's address has
+// none: wsSvgUrl writes them as %28 %29)
+const wsLayers = (s: string) => {
+	const out: string[] = [];
+	let depth = 0, cur = '';
+	for (const ch of s) {
+		if (ch === '(') depth++;
+		else if (ch === ')') depth--;
+		if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+	}
+	if (cur.trim()) out.push(cur.trim());
+	return out;
+};
+
+/** A PAPER'S TILES AS BITMAPS (#161, rdmiller508 on a Pixel 9a: "lag when scrolling"). A tile is an SVG filter, and the
+ *  browser runs the filter again each time it rasterizes a strip of the page, so a note's scroller ran every tile's
+ *  noise and light again as the text scrolled in (measured in Chromium at a phone's 2.625, the processor slowed four
+ *  times: Grain's frames 16.6 ms at the 95th percentile and a 425 ms hitch in 300; the same tiles as PNG 8.4 and 13.7).
+ *  Each tile is drawn once here at the screen's density and handed back as a PNG's address, a gradient left as it is;
+ *  the look is the browser's own drawing of the same SVG (measured: the same pixels, or within 1 in 255). The
+ *  addresses are the caller's to revoke. Null where this browser cannot draw or read one back: the SVG tiles stay. */
+export async function wsPaperBitmaps(img: string, size: string, dpr: number): Promise<{ img: string; urls: string[] } | null> {
+	const layers = wsLayers(img), sizes = size.split(', ');
+	const urls: string[] = [];
+	const drop = () => { for (const u of urls) URL.revokeObjectURL(u); };
+	try {
+		for (let i = 0; i < layers.length; i++) {
+			const m = /^url\("(data:image\/svg\+xml,[^"]*)"\)$/.exec(layers[i]);
+			const px = parseFloat(sizes[i]);
+			if (!m || !(px > 0)) continue;
+			const n = Math.max(1, Math.round(px * dpr));
+			const pic = new Image();
+			pic.src = m[1];
+			await pic.decode();
+			let blob: Blob | null = null;
+			// off the main thread where there is one (the encode, measured: no long task); a page's canvas elsewhere
+			if (typeof OffscreenCanvas === 'function') {
+				const oc = new OffscreenCanvas(n, n);
+				const g = oc.getContext('2d');
+				if (!g) { drop(); return null; }
+				g.drawImage(pic, 0, 0, n, n);
+				blob = await oc.convertToBlob({ type: 'image/png' });
+			} else {
+				const cv = createEl('canvas');
+				cv.width = n; cv.height = n;
+				const g = cv.getContext('2d');
+				if (!g) { drop(); return null; }
+				g.drawImage(pic, 0, 0, n, n);
+				blob = await new Promise<Blob | null>((res) => cv.toBlob(res, 'image/png'));
+			}
+			if (!blob) { drop(); return null; }
+			const u = URL.createObjectURL(blob);
+			urls.push(u);
+			layers[i] = 'url("' + u + '")';
+		}
+	} catch { drop(); return null; }
+	return urls.length ? { img: layers.join(', '), urls } : null;
 }
 
 // AN INK'S MASK: white, its alpha 1 - k(noise - c), clamped: the ink thins where the noise rises, smoothly
