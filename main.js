@@ -9672,7 +9672,7 @@ var WS_WRITE = Object.freeze({
   move: "follow the store to its new place",
   settings: "save your settings"
 });
-var WS_PLUGIN_VERSION = "1.9.6";
+var WS_PLUGIN_VERSION = "1.9.7";
 var HISTORY_DEBOUNCE_MS = 2e3;
 var HISTORY_IDLE_MS = 8e3;
 var HISTORY_MAX_UNSAVED_MS = 12e4;
@@ -10825,7 +10825,7 @@ function wsThemeHex(name) {
   return /^#[0-9a-f]{6}$/i.test(v) ? v : WS_THEME_FALLBACK[name] || "#808080";
 }
 var import_obsidian3 = require("obsidian");
-var WS_WHATS_NEW = "### Also new\n- Tick all asks first when it would tick more than 10 notes. Thanks to PatB-66 for the idea!\n\n### Fixes\n- Paper scrolls smoothly again, on phones most of all. Thanks to rdmiller508 for reporting it!\n- Heading fold arrows show again with an Ink on. Thanks to rdmiller508 for this one too!\n- Changes in Settings › Export reach an open Export tab, and the export folder is remembered. Thanks to pdworkman!";
+var WS_WHATS_NEW = "### Also new\n- Sentence rhythm: Long from goes down to 7 words, and Very long from to 10. Thanks to Maja-Nune for the idea!\n\n### Fixes\n- Callouts, tables and embeds stay inside your margins when the Heading Level Indent plugin is on. Thanks to rdmiller508!";
 var WS_PACK_FORMAT = 1;
 var WS_PACK_PARTS = {
   "nouns": "list",
@@ -15502,8 +15502,8 @@ var WordSmithSettingTab = class _WordSmithSettingTab extends import_obsidian3.Pl
         { name: "Shade by", desc: "What the two tints read: how hard a sentence reads, or how many words it runs.", control: { type: "dropdown", key: "checkRhythmBy", options: { grade: "Reading grade", length: "Length in words" } }, visible: all(ck, () => !!s.checkRhythm) },
         { name: "Hard above grade", desc: "The reading grade for the first tint: Flesch-Kincaid in English, a pack’s own formula in its language.", control: { type: "slider", key: "checkRhythmHardGrade", min: 6, max: 16, step: 1 }, visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy !== "length") },
         { name: "Very hard above", desc: "And for the second.", control: { type: "slider", key: "checkRhythmVeryHardGrade", min: 8, max: 22, step: 1 }, visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy !== "length") },
-        { name: "Long from", desc: "The words a sentence runs before the first tint.", control: { type: "slider", key: "checkRhythmLongWords", min: 10, max: 60, step: 1 }, visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy === "length") },
-        { name: "Very long from", desc: "And for the second.", control: { type: "slider", key: "checkRhythmVeryLongWords", min: 15, max: 90, step: 1 }, visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy === "length") },
+        { name: "Long from", desc: "The words a sentence runs before the first tint.", control: { type: "slider", key: "checkRhythmLongWords", min: 7, max: 60, step: 1 }, visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy === "length") },
+        { name: "Very long from", desc: "And for the second.", control: { type: "slider", key: "checkRhythmVeryLongWords", min: 10, max: 90, step: 1 }, visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy === "length") },
         rendered({ name: "Short up to", desc: "Sentences this short or shorter take the green tint, and its color.", render: (st) => this.renderRhythmShort(st), visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy === "length") }, ["checkRhythmShortWords", "checkRhythmShortColor"]),
         rendered({ name: "The middle", desc: "Sentences between Short up to and Long from take a faint tint of their own; off leaves them clean.", render: (st) => this.renderRhythmMid(st), visible: all(ck, () => !!s.checkRhythm, () => s.checkRhythmBy === "length") }, ["checkRhythmMid", "checkRhythmMidColor"]),
         { name: "Mute unmarked text", desc: "Fades what you didn’t tick, so the marks stand out.", control: { type: "toggle", key: "checkDimOthers" }, visible: ck },

@@ -1019,6 +1019,11 @@ body.ws-text-pad .ws-scoped .markdown-reading-view .markdown-preview-sizer {
 	padding-inline-start: var(--ws-editor-padding-h);
 	padding-inline-end:   var(--ws-editor-padding-h);
 }
+/* THE CONTENT'S WIDTH IS THE TEXT'S, the margins outside it (#175, rdmiller508: in Zen a callout ran off the window). A
+   plugin that sizes what is in a note asks this box how wide it is (Heading Level Indent gives every callout, table,
+   embed and line that width less its indent), and as a border-box it answered with our margins counted in: each box was
+   both margins too wide. The box itself is where it was; the line length's cap takes the margins out below. */
+body.ws-text-pad .ws-scoped .markdown-source-view.mod-cm6 .cm-content { box-sizing: content-box; }
 
 /* …but not inside a pane that is not a note. A canvas card is a real
    markdown editor and matches the selector above, so a 100px text inset
@@ -15464,6 +15469,9 @@ body.ws-font-active .ws-scoped .markdown-reading-view .markdown-preview-view { f
    guaranteed. Leading with body. adds an element to the count and settles
    it. */
 body.ws-line-limit .ws-scoped .markdown-source-view.mod-cm6 .cm-content { max-width: var(--ws-line-measure); margin-inline: auto; }
+/* (the length has always counted the margins in; the content's own width does not: #175) */
+body.ws-line-limit.ws-text-pad:not(.ws-page) .ws-scoped .markdown-source-view.mod-cm6 .cm-content { max-width: calc(var(--ws-line-measure) - var(--ws-editor-padding-h)*2); }
+body.ws-line-limit.ws-text-pad.ws-margin-nums:not(.ws-page) .ws-scoped .markdown-source-view.mod-cm6 .cm-content { max-width: calc(var(--ws-line-measure) - var(--ws-editor-padding-h) - max(var(--ws-editor-padding-h, 0px), calc(var(--ws-num-gap, 4ch) + 2ch))); }
 body.ws-line-limit .ws-scoped .markdown-reading-view .markdown-preview-view { max-width: var(--ws-line-measure); margin-inline: auto; }
 
 /* ── Page mode ─────────────────────────────────────────────────────────────
