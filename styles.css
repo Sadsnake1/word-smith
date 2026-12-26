@@ -1512,9 +1512,15 @@ body.ws-hemingway-active .cm-editor .cm-selectionBackground {
 
 /* THE BAR'S FOOT ON A PHONE (#109): the higher of the safe area Obsidian reports (the gesture strip) and the space
    below its workspace (the keyboard shortens the workspace, not the viewport; --ws-bar-lift, measured by stampBarLift),
-   so the bar stands just above Obsidian's editing toolbar and the keyboard. Unset on a desktop: 0. */
+   so the bar clears the keyboard. Unset on a desktop: 0. */
 body.is-mobile {
 	--ws-bar-foot: max(var(--safe-area-inset-bottom, 0px), var(--ws-bar-lift, 0px));
+}
+/* Obsidian Mobile positions the horizontal editing toolbar from the viewport.
+   Keep it above the status bar without moving either side rail. */
+body.is-mobile.ws-retrobar-active:not(.ws-bar-hidden, .has-leading-rail, .has-trailing-rail) .mobile-toolbar {
+	top: calc(100vh - max(var(--keyboard-height, 0px), var(--ws-bar-foot, 0px) + var(--ws-vim-gutter, 0px))
+		- var(--ws-status-bar-height, 30px) - var(--mobile-toolbar-height));
 }
 .ws-status-bar {
 	position: fixed;
