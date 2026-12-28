@@ -36,7 +36,7 @@ import {
 	wsLineTwips, wsJoinMark, wsZip, wsUtf8, wsCrc32, wsXml, wsTable, wsHeaderXml, wsAnchorId, wsRoundWords,
 	wsFontMatches, wsProbeInstalledFonts, wsUniqueFonts, WS_SAFE_FONTS, wsTitleWords, findDialogue, wsDialoguePairs, BAR_THEMES,
 	tokenizeLine, tagTokens, countSyllables, splitSentences, WS_EXPORT_PREVIEW_AUTO_BYTES, wsSentenceStart, posBucket,
-	wsCursorMarkSvg, wsHueRotate, wsWheelStep, wsIconPick, wsDayKey, wsDayOf, wsWorkDaysLeft, wsGoalPlan,
+	wsCursorMarkSvg, wsHueRotate, wsWheelStep, wsMenuIsNative, wsIconPick, wsDayKey, wsDayOf, wsWorkDaysLeft, wsGoalPlan,
 	POS_LEX, FILLER_STRONG, WS_CLICHES_EN, FILLER_SOFT, FILLER_PHRASES, MISUSED_ALWAYS, MISUSED_PHRASES, findMisused,
 	wsMaskCitations, wsCiteKeyText, wsEpubCss, wsFootNotes, wsColumnOf, wsTocPagesFill,
 } from './core/preamble';
@@ -115,6 +115,7 @@ export default Object.assign(WordSmith, {
 	wsHueRotate,
 	// a wheel's zoom steps, a trackpad's small deltas added up (the Mac audit for issue #56)
 	wsWheelStep,
+	wsMenuIsNative,
 	// the first icon name this Obsidian bundles (A681)
 	wsIconPick,
 	// goals with a date (A700)

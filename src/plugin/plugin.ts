@@ -3684,8 +3684,8 @@ export default class WordSmith extends WsPluginWithAreas {
 		} catch (_) { wsCatch('paintExplorerOwnFolder: fileItems', _); }
 		marked.clear();
 		for (const p of own) marked.add(p);
-		const roots = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"]');
-		for (const root of Array.from(roots)) {
+		const roots = this.paneRoots('file-explorer');
+		for (const root of roots) {
 			for (const t of Array.from(root.querySelectorAll<HTMLElement>('.nav-folder-title'))) {
 				const box = t.closest('.nav-folder');
 				if (box) box.toggleClass('ws-own-hidden', own.indexOf(String(t.dataset.path || '')) !== -1);

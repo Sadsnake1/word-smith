@@ -2329,6 +2329,18 @@ var WS_INTERNALS = [
     probe: (app) => wsInternalView(app, "file-explorer", (v) => typeof v.onHeaderMenu === "function")
   },
   {
+    id: "sortAction",
+    kind: "property",
+    what: "headerDom.actions.actions[].onSubmenu",
+    where: "the file-explorer view",
+    sometimes: true,
+    without: "“Custom order” is missing from the sort menu on a phone with the native interface. The switch in Settings → File tree still works.",
+    probe: (app) => wsInternalView(app, "file-explorer", (v) => {
+      const acts = v.headerDom && v.headerDom.actions && v.headerDom.actions.actions;
+      return Array.isArray(acts) && acts.some((a) => !!a && typeof a.onSubmenu === "function");
+    })
+  },
+  {
     id: "sortOrder",
     kind: "method",
     what: "setSortOrder",
@@ -2365,7 +2377,7 @@ var WS_INTERNALS = [
     what: '.workspace-leaf-content[data-type="file-explorer"]',
     where: "the workspace",
     without: "nothing this plugin draws in the file tree is drawn at all: no counts, no flags, no folder colors.",
-    probe: () => wsInternalSeen('.workspace-leaf-content[data-type="file-explorer"]')
+    probe: (app) => wsInternalSeen('.workspace-leaf-content[data-type="file-explorer"]', app)
   },
   {
     id: "treeRows",
@@ -2373,7 +2385,7 @@ var WS_INTERNALS = [
     what: ".nav-file-title / .nav-folder-title",
     where: "the file tree",
     without: "counts, flags and goal badges have no row to attach to.",
-    probe: () => wsInternalSeen(".nav-file-title, .nav-folder-title")
+    probe: (app) => wsInternalSeen(".nav-file-title, .nav-folder-title", app)
   },
   {
     id: "treeChildren",
@@ -2381,7 +2393,7 @@ var WS_INTERNALS = [
     what: ".tree-item-children",
     where: "the file tree",
     without: "a folder’s word count cannot be summed from the notes under it, and the selection accent has no guide line to sit on.",
-    probe: () => wsInternalSeen(".tree-item-children")
+    probe: (app) => wsInternalSeen(".tree-item-children", app)
   },
   {
     id: "editorScroller",
@@ -2416,9 +2428,15 @@ function wsInternalView(app, type, ask) {
   }
   return null;
 }
-function wsInternalSeen(sel) {
+function wsInternalSeen(sel, app) {
   try {
-    return !!document.querySelector(sel);
+    if (document.querySelector(sel))
+      return true;
+    const leaves = app && app.workspace.getLeavesOfType("file-explorer") || [];
+    return leaves.some((l) => {
+      const el = l && l.view && l.view.containerEl;
+      return !!(el && el.matches && (el.matches(sel) || el.querySelector(sel)));
+    });
   } catch {
     return null;
   }
@@ -9056,7 +9074,7 @@ function wsSheetLift(menu) {
 }
 function wsMenuIsNative(menu) {
   try {
-    if (!(typeof import_obsidian2.Platform !== "undefined" && import_obsidian2.Platform && import_obsidian2.Platform.isDesktop))
+    if (!(typeof import_obsidian2.Platform !== "undefined" && import_obsidian2.Platform && (import_obsidian2.Platform.isDesktop || import_obsidian2.Platform.isMobile && document.body.classList.contains("has-native-chrome"))))
       return false;
     return !!(menu && menu.useNativeMenu === true);
   } catch {
@@ -9672,7 +9690,7 @@ var WS_WRITE = Object.freeze({
   move: "follow the store to its new place",
   settings: "save your settings"
 });
-var WS_PLUGIN_VERSION = "1.9.7";
+var WS_PLUGIN_VERSION = "1.9.8";
 var HISTORY_DEBOUNCE_MS = 2e3;
 var HISTORY_IDLE_MS = 8e3;
 var HISTORY_MAX_UNSAVED_MS = 12e4;
@@ -10825,7 +10843,7 @@ function wsThemeHex(name) {
   return /^#[0-9a-f]{6}$/i.test(v) ? v : WS_THEME_FALLBACK[name] || "#808080";
 }
 var import_obsidian3 = require("obsidian");
-var WS_WHATS_NEW = "### Also new\n- Sentence rhythm: Long from goes down to 7 words, and Very long from to 10. Thanks to Maja-Nune for the idea!\n\n### Fixes\n- Callouts, tables and embeds stay inside your margins when the Heading Level Indent plugin is on. Thanks to rdmiller508!";
+var WS_WHATS_NEW = "### Fixes\n\n- The file tree on phones: folder icons, colors, flags, counts, dragging and Custom order work in Obsidian's new native sidebar.\n- The status bar stays above Obsidian's new native buttons on phones.\n- The mobile editing toolbar no longer hides behind the status bar. Thanks to Disble!";
 var WS_PACK_FORMAT = 1;
 var WS_PACK_PARTS = {
   "nouns": "list",
@@ -17103,7 +17121,7 @@ var diagnosticsMethods = {
       const s = this.settings || {};
       L.push("file tree:  counts " + yn(s.enableFileTreeCounts) + " · flags " + yn(s.fileTreeFlags) + " · tasks " + yn(s.fileTreeTasks) + " · numbers " + yn(s.fileTreeNumbers) + " · folder icons " + yn(s.fileTreeFolderIcons) + " · order " + yn(s.treeOrder));
       try {
-        const leaf = document.querySelector('.workspace-leaf-content[data-type="file-explorer"]');
+        const leaf = this.paneRoots("file-explorer")[0] || null;
         const sc = leaf && leaf.querySelector(".nav-files-container");
         const box = sc || leaf;
         const h = box ? box.clientHeight : 0;
@@ -24266,6 +24284,31 @@ var treeMethods = {
       return [];
     }
   },
+  paneRoots(type) {
+    const out = new Set(Array.from(document.querySelectorAll('.workspace-leaf-content[data-type="' + type + '"]')));
+    try {
+      for (const leaf of this.app.workspace.getLeavesOfType(type) || []) {
+        const el = leaf && leaf.view && leaf.view.containerEl;
+        if (el && el.ownerDocument && el.ownerDocument !== document)
+          out.add(el);
+      }
+    } catch (_) {
+      wsCatch("paneRoots: getLeavesOfType", _);
+    }
+    return Array.from(out);
+  },
+  treeRowEls(sel) {
+    return this.paneRoots("file-explorer").flatMap((r) => Array.from(r.querySelectorAll(sel)));
+  },
+  paneSweep(sel) {
+    const out = new Set(Array.from(document.querySelectorAll(sel)));
+    for (const type of ["file-explorer", "outline"]) {
+      for (const r of this.paneRoots(type))
+        for (const el of Array.from(r.querySelectorAll(sel)))
+          out.add(el);
+    }
+    return Array.from(out);
+  },
   treeOrderCurrent(folderPath) {
     const out = [];
     try {
@@ -24470,7 +24513,28 @@ var treeMethods = {
       this._treeIndexBell = this.orgIndexOnChange(() => this.scheduleExplorerPatch());
     return this._orgIndex;
   },
+  patchExplorerSortAction(view) {
+    const acts = view.headerDom && view.headerDom.actions && view.headerDom.actions.actions;
+    if (!Array.isArray(acts))
+      return;
+    for (const a of acts) {
+      if (!a || a._wsSubOrig || typeof a.onSubmenu !== "function" || typeof a.icon !== "function" || a.icon() !== "lucide-sort-asc")
+        continue;
+      const orig = a.onSubmenu;
+      a._wsSubOrig = orig;
+      a.onSubmenu = (menu) => {
+        orig.call(a, menu);
+        try {
+          if (this.settings && this.settings.pluginEnabled)
+            this.sortMenuEntry(menu);
+        } catch (_) {
+          wsCatch("patchExplorerSortAction: this.sortMenuEntry(menu);", _);
+        }
+      };
+    }
+  },
   patchExplorerSortMenu(view) {
+    this.patchExplorerSortAction(view);
     if (view._wsMenuPatched)
       return;
     if (typeof view.onHeaderMenu !== "function") {
@@ -24577,6 +24641,9 @@ var treeMethods = {
     this._wsSortArmedAt = 0;
     if (!this.settings || !this.settings.pluginEnabled || !wsMenuIsNative(menu))
       return;
+    this.sortMenuEntry(menu);
+  },
+  sortMenuEntry(menu) {
     const items = menu.items;
     const list = Array.isArray(items) ? items : [];
     const titleOf = (i) => {
@@ -24598,12 +24665,18 @@ var treeMethods = {
           }
         }
       }
-    menu.addSeparator();
-    menu.addItem((i) => i.setTitle(title).setIcon("list-ordered").setChecked(on).onClick(async () => {
-      this.settings.treeOrder = !this.settings.treeOrder;
-      await this.saveSettings();
-      this.patchExplorerSort();
-    }));
+    const last = list[list.length - 1];
+    if (!last || last.titleEl)
+      menu.addSeparator();
+    menu.addItem((i) => {
+      i.setTitle(title).setChecked(on).onClick(async () => {
+        this.settings.treeOrder = !this.settings.treeOrder;
+        await this.saveSettings();
+        this.patchExplorerSort();
+      });
+      if (!(menu.dom && menu.dom.classList && menu.dom.classList.contains("mod-no-icon")))
+        i.setIcon("list-ordered");
+    });
   },
   addSortMenuRow(menu) {
     try {
@@ -24677,6 +24750,14 @@ var treeMethods = {
     }
   },
   unpatchExplorerSortMenu(view) {
+    const acts = view.headerDom && view.headerDom.actions && view.headerDom.actions.actions;
+    if (Array.isArray(acts))
+      for (const a of acts) {
+        if (a && a._wsSubOrig) {
+          a.onSubmenu = a._wsSubOrig;
+          delete a._wsSubOrig;
+        }
+      }
     if (!view._wsMenuPatched)
       return;
     try {
@@ -24849,15 +24930,16 @@ var treeMethods = {
         return null;
       return t.closest(".nav-file-title, .nav-folder-title");
     };
-    this.registerDomEvent(document, "dragstart", (ev) => {
+    this.registerDomEvent(window, "dragstart", (ev) => {
       this._wsDragPath = null;
       if (!this.explorerSortWanted())
         return;
       const row = rowUnder(ev);
       this._wsDragPath = row && row.dataset && row.dataset.path || null;
     }, true);
-    this.registerDomEvent(document, "dragover", (ev) => {
-      this.treeStopSpringLoad();
+    this.registerDomEvent(window, "dragover", (ev) => {
+      if (!this.isMobileApp())
+        this.treeStopSpringLoad();
       const aim = this.treeDropAim(ev, rowUnder(ev));
       this.paintTreeDrop(aim);
       if (!aim)
@@ -24871,7 +24953,7 @@ var treeMethods = {
         wsCatch("attachTreeDrag: ev.dataTransfer.dropEffect = 'move';", _);
       }
     }, true);
-    this.registerDomEvent(document, "drop", (ev) => {
+    this.registerDomEvent(window, "drop", (ev) => {
       const aim = this.treeDropAim(ev, rowUnder(ev));
       this.paintTreeDrop(null);
       if (!aim)
@@ -24881,11 +24963,11 @@ var treeMethods = {
       this._wsDragPath = null;
       void this.treeOrderMove(aim.parent, aim.moved, aim.before);
     }, true);
-    this.registerDomEvent(document, "dragend", () => {
+    this.registerDomEvent(window, "dragend", () => {
       this._wsDragPath = null;
       this.paintTreeDrop(null);
     }, true);
-    this.registerDomEvent(document, "dragleave", (ev) => {
+    this.registerDomEvent(window, "dragleave", (ev) => {
       if (ev.target === document || !rowUnder(ev))
         this.paintTreeDrop(null);
     }, true);
@@ -24919,7 +25001,7 @@ var treeMethods = {
         return;
       this.scheduleExplorerPatch();
     });
-    const targets = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"], .workspace-leaf-content[data-type="outline"]');
+    const targets = [...this.paneRoots("file-explorer"), ...this.paneRoots("outline")];
     this.explorerObserver = observer;
     targets.forEach((t) => observer.observe(t, { childList: true, subtree: true }));
   },
@@ -24934,7 +25016,7 @@ var treeMethods = {
       return;
     try {
       const sel = '.nav-file-title[data-path="' + String(path).replace(/"/g, '\\"') + '"]';
-      for (const el of Array.from(document.querySelectorAll(sel))) {
+      for (const el of this.paneSweep(sel)) {
         this.setFlagBadge(el, path, false);
       }
     } catch (_) {
@@ -25004,7 +25086,7 @@ var treeMethods = {
     if (this.settings.enableFileTreeCounts || this.settings.fileTreeFlags || this.settings.fileTreeTasks) {
       const ix = this.settings.enableFileTreeCounts ? this.treeCountIndex() : null;
       const sums = ix ? wsOrgFolderWords(ix) : null;
-      const roots = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"]');
+      const roots = this.paneRoots("file-explorer");
       for (let ri = 0; ri < roots.length; ri++) {
         const root = roots[ri];
         const tiles = root.querySelectorAll(".nav-file-title");
@@ -25029,24 +25111,23 @@ var treeMethods = {
         }
       }
     } else {
-      document.querySelectorAll(".nav-file-title .ws-count, .nav-folder-title .ws-count").forEach((el) => el.remove());
+      this.paneSweep(".nav-file-title .ws-count, .nav-folder-title .ws-count").forEach((el) => el.remove());
     }
     if (!this.settings.fileTreeFlags) {
-      document.querySelectorAll(".ws-treeflag").forEach((el) => el.remove());
+      this.paneSweep(".ws-treeflag").forEach((el) => el.remove());
     }
     if (!this.settings.fileTreeTasks) {
-      document.querySelectorAll(".ws-tasks").forEach((el) => el.remove());
+      this.paneSweep(".ws-tasks").forEach((el) => el.remove());
     }
     if (this.settings.enableOutlineCounts) {
-      const oroots = document.querySelectorAll('.workspace-leaf-content[data-type="outline"]');
-      await Promise.all(Array.from(oroots, (r) => this.applyOutlineWordCounts(r)));
+      await Promise.all(this.paneRoots("outline").map((r) => this.applyOutlineWordCounts(r)));
     } else {
-      document.querySelectorAll('.workspace-leaf-content[data-type="outline"] .ws-count').forEach((el) => el.remove());
+      for (const r of this.paneRoots("outline"))
+        r.querySelectorAll(".ws-count").forEach((el) => el.remove());
     }
   },
   paintExplorerSortIcon(on = this.explorerSortWanted()) {
-    const hosts = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container');
-    for (const host of Array.from(hosts)) {
+    for (const host of this.treeRowEls(".nav-buttons-container")) {
       let btn = null;
       for (const b of Array.from(host.querySelectorAll(":scope > *"))) {
         const said = (b.getAttribute("aria-label") || "") + " " + (b.getAttribute("title") || "");
@@ -25184,12 +25265,12 @@ var treeMethods = {
   },
   async paintExplorerTasks(root) {
     if (!this.settings.fileTreeTasks) {
-      for (const el of Array.from(document.querySelectorAll(".ws-tasks")))
+      for (const el of this.paneSweep(".ws-tasks"))
         el.remove();
       return;
     }
     const rows = root.querySelectorAll(".nav-file-title, .nav-folder-title");
-    for (const row of Array.from(rows)) {
+    for (const row of rows) {
       const path = row.dataset && row.dataset.path || "";
       const isFolder = row.classList.contains("nav-folder-title");
       if (!path || !isFolder && !path.endsWith(".md"))
@@ -25225,8 +25306,7 @@ var treeMethods = {
   },
   paintExplorerFolderColours() {
     const map = this.settings && this.settings.folderColors || {};
-    const rows = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title');
-    for (const row of Array.from(rows)) {
+    for (const row of this.treeRowEls(".nav-folder-title")) {
       const path = row.dataset && row.dataset.path || "";
       const id = map[path === "/" ? "" : path] || "";
       const def = WS_FOLDER_COLOURS.filter((c) => c.id === id)[0];
@@ -25242,9 +25322,9 @@ var treeMethods = {
     }
   },
   paintExplorerKindIcons() {
-    const rows = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"] .nav-file-title');
+    const rows = this.treeRowEls(".nav-file-title");
     const on = !!(this.settings && this.settings.fileTreeKindIcons);
-    for (const row of Array.from(rows)) {
+    for (const row of rows) {
       const path = row.dataset && row.dataset.path || "";
       if (!on) {
         const stray = row.querySelector(":scope > .ws-treekind");
@@ -25271,9 +25351,9 @@ var treeMethods = {
     }
   },
   paintExplorerFolderIcons() {
-    const rows = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title');
+    const rows = this.treeRowEls(".nav-folder-title");
     const iconsOn = !!(this.settings && this.settings.fileTreeFolderIcons);
-    for (const row of Array.from(rows)) {
+    for (const row of rows) {
       const path = row.dataset && row.dataset.path || "";
       if (!iconsOn) {
         const stray = row.querySelector(":scope > .ws-treefolder");
@@ -25415,9 +25495,9 @@ var treeMethods = {
       ".ws-treekind",
       ".ws-treenum"
     ]) {
-      document.querySelectorAll(sel).forEach((el) => el.remove());
+      this.paneSweep(sel).forEach((el) => el.remove());
     }
-    document.querySelectorAll(".ws-tree-uncounted").forEach((el) => el.removeClass("ws-tree-uncounted"));
+    this.paneSweep(".ws-tree-uncounted").forEach((el) => el.removeClass("ws-tree-uncounted"));
     for (const view of this.explorerViews()) {
       const leafEl = view.containerEl;
       if (!leafEl || !leafEl.hasClass("ws-tree-numbered"))
@@ -25426,8 +25506,8 @@ var treeMethods = {
       leafEl.style.removeProperty("--ws-treenum-n");
       this.treeNumbersRelayout(view);
     }
-    const rows = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title, .workspace-leaf-content[data-type="file-explorer"] .nav-file-title');
-    for (const row of Array.from(rows)) {
+    const rows = this.treeRowEls(".nav-folder-title, .nav-file-title");
+    for (const row of rows) {
       try {
         row.removeAttribute("data-ws-colour");
         row.style.removeProperty("--ws-folder-colour");
@@ -33867,9 +33947,9 @@ var organizerWindowMethods = {
       }
     }
     try {
-      document.querySelectorAll(".ws-treetick").forEach((el) => el.remove());
+      this.paneSweep(".ws-treetick").forEach((el) => el.remove());
     } catch (_) {
-      wsCatch("orgTicksClear: document.querySelectorAll(.ws-treetick)", _);
+      wsCatch("orgTicksClear: this.paneSweep(.ws-treetick)", _);
     }
   },
   async orgOpenAt(path, tabId, opts) {
@@ -52072,8 +52152,8 @@ var WordSmith = class extends WsPluginWithAreas {
     marked.clear();
     for (const p of own)
       marked.add(p);
-    const roots = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"]');
-    for (const root of Array.from(roots)) {
+    const roots = this.paneRoots("file-explorer");
+    for (const root of roots) {
       for (const t of Array.from(root.querySelectorAll(".nav-folder-title"))) {
         const box = t.closest(".nav-folder");
         if (box)

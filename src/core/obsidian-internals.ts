@@ -158,6 +158,20 @@ export const WS_INTERNALS = [
 			(v) => typeof v.onHeaderMenu === 'function')
 	},
 	{
+		id: 'sortAction',
+		kind: 'property',
+		what: 'headerDom.actions.actions[].onSubmenu',
+		where: 'the file-explorer view',
+		// 1.16 and later; before it the two older routes answer
+		sometimes: true,
+		without: '“Custom order” is missing from the sort menu on a phone with the native interface. The switch in '
+			+ 'Settings → File tree still works.',
+		probe: (app: App) => wsInternalView(app, 'file-explorer', (v) => {
+			const acts = v.headerDom && v.headerDom.actions && v.headerDom.actions.actions;
+			return Array.isArray(acts) && acts.some((a) => !!a && typeof a.onSubmenu === 'function');
+		})
+	},
+	{
 		id: 'sortOrder',
 		kind: 'method',
 		what: 'setSortOrder',
@@ -217,7 +231,7 @@ export const WS_INTERNALS = [
 		where: 'the workspace',
 		without: 'nothing this plugin draws in the file tree is drawn at all: '
 			+ 'no counts, no flags, no folder colors.',
-		probe: () => wsInternalSeen('.workspace-leaf-content[data-type="file-explorer"]')
+		probe: (app: App) => wsInternalSeen('.workspace-leaf-content[data-type="file-explorer"]', app)
 	},
 	{
 		id: 'treeRows',
@@ -225,7 +239,7 @@ export const WS_INTERNALS = [
 		what: '.nav-file-title / .nav-folder-title',
 		where: 'the file tree',
 		without: 'counts, flags and goal badges have no row to attach to.',
-		probe: () => wsInternalSeen('.nav-file-title, .nav-folder-title')
+		probe: (app: App) => wsInternalSeen('.nav-file-title, .nav-folder-title', app)
 	},
 	{
 		id: 'treeChildren',
@@ -234,7 +248,7 @@ export const WS_INTERNALS = [
 		where: 'the file tree',
 		without: 'a folder’s word count cannot be summed from the notes '
 			+ 'under it, and the selection accent has no guide line to sit on.',
-		probe: () => wsInternalSeen('.tree-item-children')
+		probe: (app: App) => wsInternalSeen('.tree-item-children', app)
 	},
 	{
 		id: 'editorScroller',
@@ -274,8 +288,16 @@ export function wsInternalView(app: App, type: string, ask: (v: View) => boolean
 	return null;
 }
 
-export function wsInternalSeen(sel: string) {
-	try { return !!document.querySelector(sel); } catch { return null; }
+// (the file tree's selectors ask its panes too: a phone's sidebar and a pulled-out window are other documents)
+export function wsInternalSeen(sel: string, app?: App) {
+	try {
+		if (document.querySelector(sel)) return true;
+		const leaves = (app && app.workspace.getLeavesOfType('file-explorer')) || [];
+		return leaves.some((l) => {
+			const el = l && l.view && l.view.containerEl;
+			return !!(el && el.matches && (el.matches(sel) || el.querySelector(sel)));
+		});
+	} catch { return null; }
 }
 
 // ── THE ANSWER, ONCE ────────────────────────────────────────────────────────

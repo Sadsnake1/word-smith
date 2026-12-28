@@ -869,6 +869,38 @@ export const treeMethods = {
 		} catch { return []; }
 	},
 
+	// ── A PANE CAN LIVE IN ANOTHER DOCUMENT ───────────────────────
+	//
+	// Obsidian 1.16's native interface on a phone puts each sidebar in a web
+	// view of its own, and a desktop can pull the file tree out into a window:
+	// `document` does not hold the tree then, so a query there found no row and
+	// nothing was drawn. The leaves know where their panes are. The query stays
+	// for a pane whose view is a stub.
+	paneRoots(this: WordSmith, type: string): HTMLElement[] {
+		const out = new Set<HTMLElement>(Array.from(document.querySelectorAll<HTMLElement>('.workspace-leaf-content[data-type="' + type + '"]')));
+		try {
+			for (const leaf of this.app.workspace.getLeavesOfType(type) || []) {
+				const el = leaf && leaf.view && leaf.view.containerEl;
+				if (el && el.ownerDocument && el.ownerDocument !== document) out.add(el);
+			}
+		} catch (_) { wsCatch('paneRoots: getLeavesOfType', _); }
+		return Array.from(out);
+	},
+
+	// The file tree's rows, in every pane that shows it.
+	treeRowEls(this: WordSmith, sel: string): HTMLElement[] {
+		return this.paneRoots('file-explorer').flatMap((r) => Array.from(r.querySelectorAll<HTMLElement>(sel)));
+	},
+
+	// Everything matching in the page AND in the panes outside it: for taking our marks off.
+	paneSweep(this: WordSmith, sel: string): HTMLElement[] {
+		const out = new Set<HTMLElement>(Array.from(document.querySelectorAll<HTMLElement>(sel)));
+		for (const type of ['file-explorer', 'outline']) {
+			for (const r of this.paneRoots(type)) for (const el of Array.from(r.querySelectorAll<HTMLElement>(sel))) out.add(el);
+		}
+		return Array.from(out);
+	},
+
 	// The order a folder's children are in RIGHT NOW, as the explorer draws
 	// them. This is what a drag edits: an order file that only ever held the
 	// rows somebody had moved would leave every other row's position implied
@@ -1196,7 +1228,29 @@ export const treeMethods = {
 		return this._orgIndex;
 	},
 
+	// THE SORT MENU'S OWN MAKER (Obsidian 1.16). The header keeps its buttons as
+	// actions, and the sort one fills a menu it is handed: under the button on a
+	// desktop, inside More options on a phone, where the menu is native and no
+	// click on a button comes first. The row goes in there, in every language;
+	// the two routes below stay for an older build, and each looks for the row
+	// before it adds one.
+	patchExplorerSortAction(this: WordSmith, view: View) {
+		const acts = view.headerDom && view.headerDom.actions && view.headerDom.actions.actions;
+		if (!Array.isArray(acts)) return;
+		for (const a of acts) {
+			if (!a || a._wsSubOrig || typeof a.onSubmenu !== 'function' || typeof a.icon !== 'function' || a.icon() !== 'lucide-sort-asc') continue;
+			const orig = a.onSubmenu;
+			a._wsSubOrig = orig;
+			a.onSubmenu = (menu: Menu) => {
+				orig.call(a, menu);
+				try { if (this.settings && this.settings.pluginEnabled) this.sortMenuEntry(menu); }
+				catch (_) { wsCatch('patchExplorerSortAction: this.sortMenuEntry(menu);', _); }
+			};
+		}
+	},
+
 	patchExplorerSortMenu(this: WordSmith, view: View) {
+		this.patchExplorerSortAction(view);
 		if (view._wsMenuPatched) return;
 		if (typeof view.onHeaderMenu !== 'function') {
 			this.capMissing('sortMenu');
@@ -1335,6 +1389,11 @@ export const treeMethods = {
 		if (!armed || Date.now() - armed > 1000) return;
 		this._wsSortArmedAt = 0;
 		if (!this.settings || !this.settings.pluginEnabled || !wsMenuIsNative(menu)) return;
+		this.sortMenuEntry(menu);
+	},
+
+	// "Custom order" at the foot of a sort menu, once, through the Menu's own API.
+	sortMenuEntry(this: WordSmith, menu: Menu) {
 		const items = ((menu as unknown as { items?: unknown }).items);
 		const list = Array.isArray(items) ? items as unknown[] : [];
 		const titleOf = (i: unknown) => {
@@ -1351,12 +1410,18 @@ export const treeMethods = {
 			const set = (i as { setChecked?: unknown }).setChecked;
 			if (typeof set === 'function') { try { (set as (v: boolean) => unknown).call(i, false); } catch (_) { wsCatch('addSortMenuItem: setChecked(false)', _); } }
 		}
-		menu.addSeparator();
-		menu.addItem((i: MenuItem) => i.setTitle(title).setIcon('list-ordered').setChecked(on).onClick(async () => {
-			this.settings.treeOrder = !this.settings.treeOrder;
-			await this.saveSettings();
-			this.patchExplorerSort();
-		}));
+		// (1.16 ends each group with a line, the last one too)
+		const last = list[list.length - 1] as { titleEl?: unknown } | undefined;
+		if (!last || last.titleEl) menu.addSeparator();
+		menu.addItem((i: MenuItem) => {
+			i.setTitle(title).setChecked(on).onClick(async () => {
+				this.settings.treeOrder = !this.settings.treeOrder;
+				await this.saveSettings();
+				this.patchExplorerSort();
+			});
+			// a menu whose rows have no icons gets none on ours: a native one would draw it
+			if (!(menu.dom && menu.dom.classList && menu.dom.classList.contains('mod-no-icon'))) i.setIcon('list-ordered');
+		});
 	},
 
 	addSortMenuRow(this: WordSmith, menu: HTMLElement) {
@@ -1453,6 +1518,10 @@ export const treeMethods = {
 	},
 
 	unpatchExplorerSortMenu(this: WordSmith, view: View) {
+		const acts = view.headerDom && view.headerDom.actions && view.headerDom.actions.actions;
+		if (Array.isArray(acts)) for (const a of acts) {
+			if (a && a._wsSubOrig) { a.onSubmenu = a._wsSubOrig; delete a._wsSubOrig; }
+		}
 		if (!view._wsMenuPatched) return;
 		try { if (view._wsMenuOrig) view.onHeaderMenu = view._wsMenuOrig; } catch (_) { wsCatch('unpatchExplorerSortMenu: if (view._wsMenuOrig) view.onHeaderMenu = view._wsMenuOrig;', _); }
 		try { if (view._wsSortOrderOrig) view.setSortOrder = view._wsSortOrderOrig; } catch (_) { wsCatch('unpatchExplorerSortMenu: if (view._wsSortOrderOrig) view.setSortOrder = view._wsSortOrderOrig;', _); }
@@ -1639,7 +1708,12 @@ export const treeMethods = {
 		// writer actually dropped into stays open too, because that is where
 		// they just sent something and it would be perverse to hide it.
 
-		this.registerDomEvent(document, 'dragstart', (ev: DragEvent) => {
+		// HEARD ON THE WINDOW, NOT THE DOCUMENT. A tree in another document (a
+		// phone's sidebar under the native interface, a pulled-out window) sends
+		// its events there: Obsidian relays each one to the main `window`, with
+		// its target, its preventDefault and its stopPropagation passed through,
+		// and never to `document`. A drag in this page passes the window first.
+		this.registerDomEvent(window, 'dragstart', (ev: DragEvent) => {
 			// The dragged path is taken from the ROW, not from `dataTransfer`:
 			// what Obsidian puts in there is its own business and has changed
 			// between releases, and the row is in front of us.
@@ -1649,7 +1723,7 @@ export const treeMethods = {
 			this._wsDragPath = (row && row.dataset && row.dataset.path) || null;
 		}, true);
 
-		this.registerDomEvent(document, 'dragover', (ev: DragEvent) => {
+		this.registerDomEvent(window, 'dragover', (ev: DragEvent) => {
 			// ── THE SPRING-OPEN IS STOPPED BEFORE IT STARTS ─────────────
 			//
 			// Unconditionally, and BEFORE the aim is worked out: a folder
@@ -1657,7 +1731,9 @@ export const treeMethods = {
 			// band where `treeDropAim` answers null and everything below
 			// this line returns early. Doing it only for drops we claim is
 			// doing it only where it never happened.
-			this.treeStopSpringLoad();
+			// On a phone the hover is left to open the folder: a finger holding a
+			// row has no other way into a shut one.
+			if (!this.isMobileApp()) this.treeStopSpringLoad();
 			const aim = this.treeDropAim(ev, rowUnder(ev));
 			this.paintTreeDrop(aim);
 			if (!aim) return;
@@ -1670,7 +1746,7 @@ export const treeMethods = {
 			try { if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'; } catch (_) { wsCatch('attachTreeDrag: ev.dataTransfer.dropEffect = \'move\';', _); }
 		}, true);
 
-		this.registerDomEvent(document, 'drop', (ev: Event) => {
+		this.registerDomEvent(window, 'drop', (ev: Event) => {
 			const aim = this.treeDropAim(ev as DragEvent, rowUnder(ev));
 			this.paintTreeDrop(null);
 			if (!aim) return;
@@ -1696,11 +1772,11 @@ export const treeMethods = {
 		//
 		// The snapshot is NOT cleared by the first pass, or the second would
 		// have nothing to put back.
-		this.registerDomEvent(document, 'dragend', () => {
+		this.registerDomEvent(window, 'dragend', () => {
 			this._wsDragPath = null;
 			this.paintTreeDrop(null);
 		}, true);
-		this.registerDomEvent(document, 'dragleave', (ev: Event) => {
+		this.registerDomEvent(window, 'dragleave', (ev: Event) => {
 			if (ev.target === document || !rowUnder(ev)) this.paintTreeDrop(null);
 		}, true);
 	},
@@ -1744,8 +1820,7 @@ export const treeMethods = {
 			if (!this.explorerRecordsMatter(recs)) return;
 			this.scheduleExplorerPatch();
 		});
-		const targets = document.querySelectorAll(
-			'.workspace-leaf-content[data-type="file-explorer"], .workspace-leaf-content[data-type="outline"]');
+		const targets = [...this.paneRoots('file-explorer'), ...this.paneRoots('outline')];
 		this.explorerObserver = observer;
 		targets.forEach(t => observer.observe(t, { childList: true, subtree: true }));
 	},
@@ -1765,7 +1840,7 @@ export const treeMethods = {
 		if (!path || !this.settings.fileTreeFlags) return;
 		try {
 			const sel = '.nav-file-title[data-path="' + String(path).replace(/"/g, '\\"') + '"]';
-			for (const el of Array.from(document.querySelectorAll(sel))) {
+			for (const el of this.paneSweep(sel)) {
 				this.setFlagBadge(el, path, false);
 			}
 		} catch (_) { wsCatch('repaintExplorerFlag: const sel = \'.nav-file-title[data-path="\' + String(path).replace(/"/g, …', _); }
@@ -1866,7 +1941,7 @@ export const treeMethods = {
 			// all.
 			const ix = this.settings.enableFileTreeCounts ? this.treeCountIndex() : null;
 			const sums = ix ? wsOrgFolderWords(ix) : null;
-			const roots = document.querySelectorAll('.workspace-leaf-content[data-type="file-explorer"]');
+			const roots = this.paneRoots('file-explorer');
 			for (let ri = 0; ri < roots.length; ri++) {
 				const root  = roots[ri];
 				const tiles = root.querySelectorAll('.nav-file-title');
@@ -1887,19 +1962,18 @@ export const treeMethods = {
 				}
 			}
 		} else {
-			document.querySelectorAll('.nav-file-title .ws-count, .nav-folder-title .ws-count').forEach(el => el.remove());
+			this.paneSweep('.nav-file-title .ws-count, .nav-folder-title .ws-count').forEach(el => el.remove());
 		}
 		if (!this.settings.fileTreeFlags) {
-			document.querySelectorAll('.ws-treeflag').forEach(el => el.remove());
+			this.paneSweep('.ws-treeflag').forEach(el => el.remove());
 		}
 		// The pass above is skipped with every switch off, so the badges it
 		// would have taken down are taken down here.
 		if (!this.settings.fileTreeTasks) {
-			document.querySelectorAll('.ws-tasks').forEach(el => el.remove());
+			this.paneSweep('.ws-tasks').forEach(el => el.remove());
 		}
 		if (this.settings.enableOutlineCounts) {
-			const oroots = document.querySelectorAll('.workspace-leaf-content[data-type="outline"]');
-			await Promise.all(Array.from(oroots, r => this.applyOutlineWordCounts(r)));
+			await Promise.all(this.paneRoots('outline').map((r) => this.applyOutlineWordCounts(r)));
 		} else {
 			// ── THE OUTLINE CLEARS THE OUTLINE, AND NOTHING ELSE ─────────────
 			//
@@ -1918,9 +1992,7 @@ export const treeMethods = {
 			// same rows. The tree's own counts are cleared by the `else` inside
 			// the block above, which names `.nav-file-title` / `.nav-folder-title`
 			// and always did.
-			document.querySelectorAll(
-				'.workspace-leaf-content[data-type="outline"] .ws-count'
-			).forEach(el => el.remove());
+			for (const r of this.paneRoots('outline')) r.querySelectorAll('.ws-count').forEach(el => el.remove());
 		}
 	},
 
@@ -1938,9 +2010,7 @@ export const treeMethods = {
 	// match, and then nothing is marked and nothing is broken.
 	// (`on` given by an unload, which takes the mark off without touching the switch, A873)
 	paintExplorerSortIcon(this: WordSmith, on: boolean = this.explorerSortWanted()) {
-		const hosts = document.querySelectorAll(
-			'.workspace-leaf-content[data-type="file-explorer"] .nav-buttons-container');
-		for (const host of Array.from(hosts)) {
+		for (const host of this.treeRowEls('.nav-buttons-container')) {
 			let btn: HTMLElement | null = null;
 			for (const b of Array.from(host.querySelectorAll<HTMLElement>(':scope > *'))) {
 				const said = (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '');
@@ -2106,7 +2176,7 @@ export const treeMethods = {
 
 	async paintExplorerTasks(this: WordSmith, root: HTMLElement) {
 		if (!this.settings.fileTreeTasks) {
-			for (const el of Array.from(document.querySelectorAll('.ws-tasks'))) el.remove();
+			for (const el of this.paneSweep('.ws-tasks')) el.remove();
 			return;
 		}
 		// FOLDERS TOO: the setting says "Folders sum their children". Summed
@@ -2114,7 +2184,7 @@ export const treeMethods = {
 		// rows beneath it (Obsidian does not render them), which is how a sum
 		// taken from the DOM shows nothing on a closed folder.
 		const rows = root.querySelectorAll('.nav-file-title, .nav-folder-title');
-		for (const row of Array.from(rows)) {
+		for (const row of rows) {
 			const path = (row.dataset && row.dataset.path) || '';
 			const isFolder = row.classList.contains('nav-folder-title');
 			if (!path || (!isFolder && !path.endsWith('.md'))) continue;
@@ -2173,9 +2243,7 @@ export const treeMethods = {
 	// take it further without this pass knowing.
 	paintExplorerFolderColours(this: WordSmith) {
 		const map = (this.settings && this.settings.folderColors) || {};
-		const rows = document.querySelectorAll(
-			'.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title');
-		for (const row of Array.from(rows)) {
+		for (const row of this.treeRowEls('.nav-folder-title')) {
 			const path = (row.dataset && row.dataset.path) || '';
 			const id = map[path === '/' ? '' : path] || '';
 			const def = WS_FOLDER_COLOURS.filter(c => c.id === id)[0];
@@ -2203,12 +2271,11 @@ export const treeMethods = {
 	// one place that ignored them — so `none` stands this pass down too,
 	// rather than letting the call draw nothing on every row forever.
 	paintExplorerKindIcons(this: WordSmith) {
-		const rows = document.querySelectorAll(
-			'.workspace-leaf-content[data-type="file-explorer"] .nav-file-title');
+		const rows = this.treeRowEls('.nav-file-title');
 		// (The style gate went with `organizerIcons` at 346 — there is one
 		// icon set now, so this switch is the whole of the question.)
 		const on = !!(this.settings && this.settings.fileTreeKindIcons);
-		for (const row of Array.from(rows)) {
+		for (const row of rows) {
 			const path = (row.dataset && row.dataset.path) || '';
 			if (!on) {
 				const stray = row.querySelector(':scope > .ws-treekind');
@@ -2253,10 +2320,9 @@ export const treeMethods = {
 	},
 
 	paintExplorerFolderIcons(this: WordSmith) {
-		const rows = document.querySelectorAll(
-			'.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title');
+		const rows = this.treeRowEls('.nav-folder-title');
 		const iconsOn = !!(this.settings && this.settings.fileTreeFolderIcons);
-		for (const row of Array.from(rows)) {
+		for (const row of rows) {
 			const path = (row.dataset && row.dataset.path) || '';
 			if (!iconsOn) {
 				const stray = row.querySelector(':scope > .ws-treefolder');
@@ -2467,10 +2533,10 @@ export const treeMethods = {
 	removeWordCounts(this: WordSmith) {
 		for (const sel of ['.ws-count', '.ws-tasks', '.ws-treeflag',
 			'.ws-treemarks', '.ws-treefolder', '.ws-treekind', '.ws-treenum']) {
-			document.querySelectorAll(sel).forEach(el => el.remove());
+			this.paneSweep(sel).forEach(el => el.remove());
 		}
 		// the faded rows' class, a class on Obsidian's own rows and not an element of ours
-		document.querySelectorAll('.ws-tree-uncounted').forEach((el) => el.removeClass('ws-tree-uncounted'));
+		this.paneSweep('.ws-tree-uncounted').forEach((el) => el.removeClass('ws-tree-uncounted'));
 		// the numbers' room given back, and Obsidian's rows measured again without it
 		for (const view of this.explorerViews()) {
 			const leafEl = view.containerEl;
@@ -2479,10 +2545,8 @@ export const treeMethods = {
 			leafEl.style.removeProperty('--ws-treenum-n');
 			this.treeNumbersRelayout(view);
 		}
-		const rows = document.querySelectorAll(
-			'.workspace-leaf-content[data-type="file-explorer"] .nav-folder-title,'
-			+ ' .workspace-leaf-content[data-type="file-explorer"] .nav-file-title');
-		for (const row of Array.from(rows)) {
+		const rows = this.treeRowEls('.nav-folder-title, .nav-file-title');
+		for (const row of rows) {
 			try {
 				row.removeAttribute('data-ws-colour');
 				row.style.removeProperty('--ws-folder-colour');

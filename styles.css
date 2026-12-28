@@ -1517,10 +1517,20 @@ body.is-mobile {
 	--ws-bar-foot: max(var(--safe-area-inset-bottom, 0px), var(--ws-bar-lift, 0px));
 }
 /* Obsidian Mobile positions the horizontal editing toolbar from the viewport.
-   Keep it above the status bar without moving either side rail. */
-body.is-mobile.ws-retrobar-active:not(.ws-bar-hidden, .has-leading-rail, .has-trailing-rail) .mobile-toolbar {
+   Keep it above the status bar without moving either side rail. Not behind
+   Obsidian's spacer (typing outside a note): that shortens the workspace by
+   the toolbar's height, so the bar stands above the toolbar already. */
+body.is-mobile.ws-retrobar-active:not(.ws-bar-hidden, .has-leading-rail, .has-trailing-rail) .mobile-toolbar:not(.mobile-toolbar-spacer + *) {
 	top: calc(100vh - max(var(--keyboard-height, 0px), var(--ws-bar-foot, 0px) + var(--ws-vim-gutter, 0px))
 		- var(--ws-status-bar-height, 30px) - var(--mobile-toolbar-height));
+}
+/* A PHONE'S NATIVE INTERFACE (Obsidian 1.16) draws its bottom buttons, and the
+   editing toolbar while you type, over the page: the bar stands above them. */
+body.is-mobile.is-phone.has-native-chrome:not(.has-leading-rail, .has-trailing-rail) {
+	--ws-bar-foot: max(var(--safe-area-inset-bottom, 0px), var(--ws-bar-lift, 0px), var(--native-toolbar-clearance, 76px));
+}
+body.is-mobile.is-phone.has-native-chrome.mod-toolbar-open:not(.has-leading-rail, .has-trailing-rail) {
+	--ws-bar-foot: max(var(--ws-bar-lift, 0px), calc(max(var(--safe-area-inset-bottom, 0px), var(--keyboard-height, 0px)) + var(--mobile-toolbar-height, 52px)));
 }
 .ws-status-bar {
 	position: fixed;

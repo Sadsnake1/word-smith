@@ -2980,8 +2980,8 @@ export const organizerWindowMethods = {
 			try { row.el.querySelectorAll(':scope > .ws-treetick').forEach((el) => el.remove()); }
 			catch (_) { wsCatch('orgTicksClear: row.el.querySelectorAll(:scope > .ws-treetick)', _); }
 		}
-		try { document.querySelectorAll('.ws-treetick').forEach((el) => el.remove()); }
-		catch (_) { wsCatch('orgTicksClear: document.querySelectorAll(.ws-treetick)', _); }
+		try { this.paneSweep('.ws-treetick').forEach((el) => el.remove()); }
+		catch (_) { wsCatch('orgTicksClear: this.paneSweep(.ws-treetick)', _); }
 	},
 
 	// ── THE RIGHT-CLICK ────────────────────────────────────────

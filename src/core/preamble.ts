@@ -2673,7 +2673,10 @@ export function wsSheetLift(menu: Menu) {
 // Read from the menu itself, which carries the app's choice when it is made.
 export function wsMenuIsNative(menu: unknown): boolean {
 	try {
-		if (!(typeof Platform !== 'undefined' && Platform && Platform.isDesktop)) return false;
+		// A PHONE'S TOO since 1.16 (Settings → Interface → Native interface, on by
+		// default): the body says when it is on. A tablet keeps the page's menus.
+		if (!(typeof Platform !== 'undefined' && Platform && (Platform.isDesktop
+			|| (Platform.isMobile && document.body.classList.contains('has-native-chrome'))))) return false;
 		return !!(menu && (menu as { useNativeMenu?: unknown }).useNativeMenu === true);
 	} catch { return false; }
 }
@@ -3638,7 +3641,7 @@ export const WS_WRITE = Object.freeze({
 // new, the styles are new, and the version the writer READS — in
 // Community Plugins, in a bug report — is months old. A mismatch here
 // is a plugin lying about which one it is.
-export const WS_PLUGIN_VERSION = '1.9.7';
+export const WS_PLUGIN_VERSION = '1.9.8';
 
 // ── Writing history ─────────────────────────────────────────────────────────
 // One measurement per typing pause, not one per autosave.

@@ -17,6 +17,8 @@ import type { EditorView } from '@codemirror/view';
 // through `WsCursorSmith` in plugin.ts, after a check that it is there).
 export type WsLoadedPlugin = Plugin & { manifest: PluginManifest; settings?: unknown; saveSettings?: () => Promise<void> } & Record<string, unknown>;
 
+// One button of a pane's header since 1.16: the sort one fills a menu; `_wsSubOrig` is the filler this plugin wrapped.
+interface WsNavAction { icon?: () => string; onSubmenu?: (menu: import('obsidian').Menu) => void; _wsSubOrig?: (menu: import('obsidian').Menu) => void }
 // One row of the file explorer's index (`fileItems`, by path): the file it
 // draws and its elements — read for the marks the plugin paints on a row,
 // and for the root's rebuild when nothing gentler re-sorts.
@@ -127,6 +129,8 @@ declare module 'obsidian' {
 		refreshStates?(): void;
 		// the explorer's sort menu and its order setter (WS_INTERNALS sortMenu)
 		onHeaderMenu?: (menu: Menu) => void;
+		// …and, since 1.16, the header's buttons as actions (WS_INTERNALS sortAction)
+		headerDom?: { actions?: { actions?: WsNavAction[] } };
 		setSortOrder?: (order: string) => void;
 		// the plugin's own marks on the explorer view: the comparator patch, the
 		// menu patch, the order patch — each keeps the original it wrapped

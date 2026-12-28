@@ -456,8 +456,7 @@ export const diagnosticsMethods = {
 			// virtual scroller only exists when it does — a small screen with
 			// a big vault. This is the line that separates the two machines.
 			try {
-				const leaf = document.querySelector(
-					'.workspace-leaf-content[data-type="file-explorer"]');
+				const leaf = this.paneRoots('file-explorer')[0] || null;
 				const sc = leaf && leaf.querySelector('.nav-files-container');
 				const box = sc || leaf;
 				// ZERO IN ZERO IS NOT “FITS”. A collapsed sidebar measures 0/0 on
